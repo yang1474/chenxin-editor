@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- LOGO可替换为晨昕科技自己的图标路径 -->
+    <link rel="icon" href="/chenxin.ico" type="image/x-icon">
+    <link rel="shortcut icon" href="/chenxin.ico" type="image/x-icon">
+    <title>晨昕科技 - 公众号专用编辑器</title>
+    <style>
+        body, html {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background-color: #f0f2f5;
+            color: #000;
+        }
+        .container {
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        h1 {
+            text-align: center;
+            color: #000;
+            margin-bottom: 20px;
+            font-size: 24px;
+        }
+        .flex-container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: calc(100% - 60px);
+        }
+        .box {
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 10px;
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .buttons-container {
+            margin-bottom: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        textarea, #preview {
+            width: auto;
+            flex-grow: 1;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #000;
+            resize: none;
+            overflow: auto;
+        }
+        #preview {
+            min-width: 480px;
+            max-width: 600px;
+            width: 100%;
+            overflow-x: auto;
+        }
+        #preview img {
+            max-width: 100%;
+            height: auto;
+        }
+        button, .file-label {
+            background-color: #1890ff;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.3s;
+            display: inline-block;
+        }
+        button:hover, .file-label:hover {
+            background-color: #40a9ff;
+        }
+        h3 {
+            margin-bottom: 10px;
+            color: #000;
+            font-size: 18px;
+        }
+        input[type="file"] {
+            display: none;
+        }
+        @media (max-width: 767px) {
+            #preview {
+                min-width: 100%;
+                max-width: 100%;
+            }
+        }
+        @media (min-width: 768px) {
+            .container {
+                max-width: 1400px;
+                padding: 20px;
+            }
+            .flex-container {
+                flex-direction: row;
+            }
+            h1 {
+                font-size: 28px;
+            }
+            button, .file-label {
+                padding: 10px 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>晨昕科技 - 公众号专用编辑器</h1>
+        
+        <div class="flex-container">
+            <div class="box">
+                <h3>原文本：</h3>
+                <div class="buttons-container">
+                    <label for="fileInput" class="file-label">导入文件</label>
+                    <button id="renderHtmlButton" onclick="renderHtml()">还原HTML</button>
+                    <input type="file" id="fileInput" accept=".txt, .docxxx">
+                </div>
+                <textarea id="originalText" placeholder="这里输入您的HTML代码..."></textarea>
+            </div>
+            <div class="box">
+                <h3>预览(发小绿书请请长按保存图片)：</h3>
+                <div class="buttons-container">
+                    <button onclick="copyPreviewContent()">复制内容</button>
+                    <!--<button onclick="downloadImages()">下载图片</button>-->
+                    <button onclick="clearImages()">清空图片</button>
+                    <div>
+                        <input type="checkbox" id="clearCheckbox">
+                        <label for="clearCheckbox">复制后清空</label>
+                    </div>
+                </div>
+                <div id="preview" contenteditable="true"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const originalText = document.getElementById('originalText');
+        const preview = document.getElementById('preview');
+        const fileInput = document.getElementById('fileInput');
+
+        fileInput.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                if (file.type === "text/plain") {
+                    reader.onload = () => {
+                        originalText.value = reader.result;
+                        convertToHtml();
+                    };
+                    reader.readAsText(file);
+                } else if (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const text = await extractTextFromWord(arrayBuffer);
+                    originalText.value = text;
+                    convertToHtml();
+                }
+            }
+        });
+
+        async function extractTextFromWord(arrayBuffer) {
+            const doc = await window.docxPreview(arrayBuffer);
+            return doc.getFullText();
+        }
+
+        function convertPunctuation(text) {
+            const punctuationMap = {
+                ',': '，',
+                '.': '。',
+                '?': '？',
+                '!': '！',
+                ':': '：',
+                ';': '；',
+                '(': '（',
+                ')': '）',
+                '[': '【',
+                ']': '】',
+                '{': '｛',
+                '}': '｝'
+            };
+            
+            let quoteCount = 0;
+            
+            return text.replace(/[,.?!:;()\[\]{}]|"|'/g, match => {
+                if (match === '"' || match === "'") {
+                    quoteCount++;
+                    return quoteCount % 2 === 1 ? '"' : '"';
+                }
+                return punctuationMap[match] || match;
+            });
+        }
+
+        function convertToHtml() {
+            const text = originalText.value;
+            const convertedText = convertPunctuation(text);
+            const html = convertedText.replace(/\n/g, '<br>')
+                             .replace(/\*/g, '')
+                             .replace(/#([^#\n]+)/g, '<span style="color: #000; font-weight: bold;">#$1</span>')
+                             .replace(/🌙|✨|😍|🎉|💖|👍|🛒/g, match => `<span style="font-size: 1.2em;">${match}</span>`);
+            
+            preview.innerHTML = html;
+        }
+
+        function copyPreviewContent() {
+            const range = document.createRange();
+            range.selectNodeContents(preview);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            
+            try {
+                document.execCommand('copy');
+                if (clearCheckbox.checked) {
+                    originalText.value = '';
+                }
+            } catch (err) {
+                console.error('复制失败:', err);
+            }
+            
+            selection.removeAllRanges();
+        }
+
+        const savedCheckboxState = localStorage.getItem('clearCheckboxState');
+        clearCheckbox.checked = savedCheckboxState === 'true';
+
+        clearCheckbox.addEventListener('change', function() {
+            localStorage.setItem('clearCheckboxState', this.checked);
+        });
+        
+        function openTutorial() {
+            const tutorialImageUrl = './image/jc.png';
+            window.open(tutorialImageUrl, '_blank');
+        }
+		
+		function renderHtml() {
+            const text = originalText.value;
+            
+            // 处理段落后的<br/>标签
+            const processedText = text.replace(/<\/p>\s*<br\s*\/?>/g, '</p><p style="margin-bottom:0px;"><br/></p>')
+                .replace(/<\/ul>\s*<br\s*\/?>/g, '</ul><p style="margin-bottom:0px;"><br/></p>');
+            
+            preview.innerHTML = processedText;
+            
+            preview.style.fontSize = '17px';
+            preview.style.lineHeight = '1.5';
+            
+            const elements = preview.getElementsByTagName('*');
+            for (let i = 0; i < elements.length; i++) {
+                const element = elements[i];
+                
+                // 处理代码块的缩进
+                if (element.className === 'highlight') {
+                    const codeContainer = element.querySelector('div[style*="color: #d4d4d4"]');
+                    if (codeContainer) {
+                        const codeLines = codeContainer.children;
+                        Array.from(codeLines).forEach(line => {
+                            const text = line.textContent;
+                            const leadingSpaces = text.match(/^[ \t]*/)[0].length;
+                            if (leadingSpaces > 0) {
+                                line.innerHTML = '&nbsp;'.repeat(leadingSpaces) + text.slice(leadingSpaces);
+                            }
+                        });
+                    }
+                }
+                
+                const computedStyle = window.getComputedStyle(element);
+                
+                if (computedStyle.fontSize === preview.style.fontSize) {
+                    element.style.fontSize = '17px';
+                }
+                
+                if (element.tagName.toLowerCase() === 'p') {
+                    if (!element.style.marginBottom) {
+                        element.style.margin = '0';
+                        element.style.padding = '0';
+                    }
+                }
+                
+                if (element.tagName.toLowerCase() === 'img') {
+                    // 保留图片的原始样式
+                }
+                
+                // 只在必要时添加响应式样式
+                if (!element.style.maxWidth) {
+                    // element.style.maxWidth = '100%';
+                }
+                element.style.boxSizing = 'border-box';
+                
+                // 保留原始的width和data-width属性
+                if (!element.style.width && !element.getAttribute('width')) {
+                    // element.style.width = '';
+                }
+                if (!element.getAttribute('data-width')) {
+                    // element.removeAttribute('data-width');
+                }
+            }
+
+            // 处理特殊的样式属性
+            const sections = preview.querySelectorAll('section');
+            sections.forEach(section => {
+                if (section.style.display === 'inline-block') {
+                    // section.style.display = 'block';
+                }
+            });
+        }
+        
+
+        originalText.addEventListener('input', convertToHtml);
+        
+        convertToHtml();
+
+        function clearImages() {
+            const images = preview.getElementsByTagName('img');
+            while (images.length > 0) {
+                images[0].parentNode.removeChild(images[0]);
+            }
+        }
+
+        function downloadImages() {
+            const images = preview.getElementsByTagName('img');
+            if (images.length === 0) {
+                alert('没有找到图片');
+                return;
+            }
+
+            Array.from(images).forEach((img, index) => {
+                const imgUrl = img.src;
+                if (imgUrl.startsWith('data:')) {
+                    // Handle base64 images
+                    const link = document.createElement('a');
+                    link.href = imgUrl;
+                    link.download = `image_${index + 1}.png`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } else {
+                    // Handle regular URLs
+                    fetch(imgUrl)
+                        .then(response => response.blob())
+                        .then(blob => {
+                            const extension = imgUrl.split('.').pop().split('?')[0] || 'png';
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = `image_${index + 1}.${extension}`;
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            URL.revokeObjectURL(url);
+                        })
+                        .catch(error => {
+                            console.error('Error downloading image:', error);
+                            // Try alternative method for mobile devices
+                            const link = document.createElement('a');
+                            link.href = imgUrl;
+                            link.target = '_blank';
+                            link.rel = 'noopener noreferrer';
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                        });
+                }
+            });
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx-preview@2.0.0/build/docx-preview.min.js"></script>
+</body>
+</html>
